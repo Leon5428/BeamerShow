@@ -22,8 +22,8 @@ private:
 
     int GetResizeEdges(wxWindow* source, const wxPoint& localPosition) const;
     void ToggleMaximize();
-    void BeginResize(wxWindow* source, int edges);
-    void ApplyResize();
+    void BeginResize(wxWindow* source, int edges, const wxPoint& localPosition);
+    void ApplyResize(const wxPoint& screenPosition);
     void SetResizeCursor(wxWindow* source, int edges) const;
     void OnFrameMouseDown(wxMouseEvent& event);
     void OnFrameMouseUp(wxMouseEvent& event);
@@ -36,7 +36,7 @@ private:
     wxPoint m_resizeStartPointer;
     wxRect m_resizeStartRect;
     wxRect m_restoreRect;
-    wxWindow* m_titleBar = nullptr;
+    wxWindow* m_windowControls = nullptr;
     int m_resizeEdges = ResizeNone;
     int m_hoveredWindowControl = -1;
     int m_pressedWindowControl = -1;

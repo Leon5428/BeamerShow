@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <cmath>
 
-#include <wx/dcclient.h>
 #include <wx/colour.h>
 #include <wx/cursor.h>
+#include <wx/dcbuffer.h>
 #include <wx/display.h>
 #include <wx/event.h>
 #include <wx/font.h>
@@ -26,25 +26,30 @@ enum class WindowControlKind {
 };
 
 constexpr int kTitleBarHeight = 38;
+constexpr int kWindowControlCount = 3;
 constexpr int kWindowControlWidth = 44;
 constexpr int kWindowControlIconHalfSize = 7;
 constexpr int kWindowControlIconPenWidth = 2;
 
-int GetWindowControlIndex(wxWindow* titleBar,
+wxRect GetWindowControlRect(const wxSize& size, int index) {
+    const int left = size.x * index / kWindowControlCount;
+    const int right = size.x * (index + 1) / kWindowControlCount;
+    return wxRect(left, 0, right - left, size.y);
+}
+
+int GetWindowControlIndex(wxWindow* controls,
                           wxWindow* source,
                           const wxPoint& localPosition) {
-    const wxPoint titlePosition =
-        titleBar->ScreenToClient(source->ClientToScreen(localPosition));
-    const wxSize titleBarSize = titleBar->GetClientSize();
-    const int controlWidth = titleBar->FromDIP(kWindowControlWidth);
-    const int controlsStart = titleBarSize.x - controlWidth * 3;
-
-    if (titlePosition.x < controlsStart || titlePosition.x >= titleBarSize.x ||
-        titlePosition.y < 0 || titlePosition.y >= titleBarSize.y) {
+    if (source != controls) {
         return -1;
     }
-
-    return (titlePosition.x - controlsStart) / controlWidth;
+    const wxSize size = controls->GetClientSize();
+    for (int index = 0; index < kWindowControlCount; ++index) {
+        if (GetWindowControlRect(size, index).Contains(localPosition)) {
+            return index;
+        }
+    }
+    return -1;
 }
 
 }  // namespace
@@ -82,29 +87,37 @@ MainWindow::MainWindow()
         Centre();
     }
 
-    auto* rootPanel = new wxPanel(this);
+    auto* rootPanel = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                                  wxTAB_TRAVERSAL | wxCLIP_CHILDREN);
     auto* rootSizer = new wxBoxSizer(wxVERTICAL);
 
-    auto* titleBar = new wxPanel(rootPanel);
-    m_titleBar = titleBar;
+    auto* titleBar = new wxPanel(rootPanel, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                                 wxTAB_TRAVERSAL | wxCLIP_CHILDREN);
     titleBar->SetBackgroundColour(titleBarBackground);
-    titleBar->SetBackgroundStyle(wxBG_STYLE_PAINT);
     titleBar->SetMinSize(FromDIP(wxSize(-1, kTitleBarHeight)));
-    titleBar->Bind(wxEVT_PAINT, [this, titleBar, titleBarBackground,
-                                 controlIconColour](wxPaintEvent&) {
-        wxPaintDC dc(titleBar);
+#ifdef __WXMSW__
+    // Composite the header and its children together, not the entire workspace.
+    titleBar->SetDoubleBuffered(true);
+#endif
+
+    // Move the controls as one fixed-size group instead of repainting the header.
+    m_windowControls = new wxPanel(titleBar);
+    m_windowControls->SetMinSize(wxSize(FromDIP(kWindowControlWidth) * kWindowControlCount,
+                                        FromDIP(kTitleBarHeight)));
+    m_windowControls->SetBackgroundStyle(wxBG_STYLE_PAINT);
+    m_windowControls->Bind(wxEVT_PAINT, [this, titleBarBackground, controlIconColour](wxPaintEvent&) {
+        wxAutoBufferedPaintDC dc(m_windowControls);
         dc.SetBackground(wxBrush(titleBarBackground));
         dc.Clear();
 
-        const wxSize size = titleBar->GetClientSize();
-        const int controlWidth = titleBar->FromDIP(kWindowControlWidth);
-        const int iconHalfSize = titleBar->FromDIP(kWindowControlIconHalfSize);
-        const int iconPenWidth = titleBar->FromDIP(kWindowControlIconPenWidth);
+        const wxSize size = m_windowControls->GetClientSize();
+        const int iconHalfSize = FromDIP(kWindowControlIconHalfSize);
+        const int iconPenWidth = FromDIP(kWindowControlIconPenWidth);
         const int iconCenterY = size.y / 2;
 
-        for (int index = 0; index < 3; ++index) {
-            const int left = size.x - controlWidth * (3 - index);
-            const int centerX = left + controlWidth / 2;
+        for (int index = 0; index < kWindowControlCount; ++index) {
+            const wxRect rect = GetWindowControlRect(size, index);
+            const int centerX = rect.x + rect.width / 2;
             const bool hovered = index == m_hoveredWindowControl;
             const bool closeHovered =
                 hovered && static_cast<WindowControlKind>(index) == WindowControlKind::Close;
@@ -120,7 +133,7 @@ MainWindow::MainWindow()
             if (hovered) {
                 dc.SetPen(*wxTRANSPARENT_PEN);
                 dc.SetBrush(wxBrush(iconBackground));
-                dc.DrawRectangle(left, 0, controlWidth, size.y);
+                dc.DrawRectangle(rect);
             }
             dc.SetPen(wxPen(iconForeground, iconPenWidth));
             dc.SetBrush(wxBrush(iconBackground));
@@ -132,12 +145,18 @@ MainWindow::MainWindow()
                                 centerX + iconHalfSize,
                                 iconCenterY);
                     break;
-                case WindowControlKind::Maximize:
-                    dc.DrawRectangle(centerX - iconHalfSize,
-                                     iconCenterY - iconHalfSize,
-                                     iconHalfSize * 2,
-                                     iconHalfSize * 2);
+                case WindowControlKind::Maximize: {
+                    const bool showRestore = m_isCustomMaximized || IsMaximized();
+                    const int offset = showRestore ? FromDIP(4) : 0;
+                    const int side = iconHalfSize * 2 - offset;
+                    const int x = centerX - iconHalfSize;
+                    const int y = iconCenterY - iconHalfSize;
+                    if (showRestore) {
+                        dc.DrawRectangle(x + offset, y, side, side);
+                    }
+                    dc.DrawRectangle(x, y + offset, side, side);
                     break;
+                }
                 case WindowControlKind::Close:
                     dc.DrawLine(centerX - iconHalfSize,
                                 iconCenterY - iconHalfSize,
@@ -181,6 +200,7 @@ MainWindow::MainWindow()
                            FromDIP(10));
     }
     titleBarSizer->AddStretchSpacer(1);
+    titleBarSizer->Add(m_windowControls, 0, wxEXPAND);
 
     titleBar->SetSizer(titleBarSizer);
 
@@ -208,10 +228,11 @@ MainWindow::MainWindow()
     };
     bindDragEvents(titleBar);
     bindDragEvents(brand);
-    titleBar->Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent&) {
+    bindDragEvents(m_windowControls);
+    m_windowControls->Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent&) {
         if (m_hoveredWindowControl != -1) {
             m_hoveredWindowControl = -1;
-            m_titleBar->Refresh(false);
+            m_windowControls->Refresh(false);
         }
     });
 
@@ -253,6 +274,7 @@ void MainWindow::ToggleMaximize() {
     if (m_isCustomMaximized) {
         m_isCustomMaximized = false;
         SetSize(m_restoreRect);
+        m_windowControls->Refresh(false);
         return;
     }
 
@@ -267,22 +289,23 @@ void MainWindow::ToggleMaximize() {
     }
 
     m_restoreRect = GetRect();
-    SetSize(workArea);
     m_isCustomMaximized = true;
+    SetSize(workArea);
+    m_windowControls->Refresh(false);
 }
 
-void MainWindow::BeginResize(wxWindow* source, int edges) {
+void MainWindow::BeginResize(wxWindow* source, int edges, const wxPoint& localPosition) {
     m_isDragging = false;
     m_resizeEdges = edges;
-    m_resizeStartPointer = wxGetMousePosition();
+    m_resizeStartPointer = source->ClientToScreen(localPosition);
     m_resizeStartRect = GetRect();
     if (!source->HasCapture()) {
         source->CaptureMouse();
     }
 }
 
-void MainWindow::ApplyResize() {
-    const wxPoint delta = wxGetMousePosition() - m_resizeStartPointer;
+void MainWindow::ApplyResize(const wxPoint& screenPosition) {
+    const wxPoint delta = screenPosition - m_resizeStartPointer;
     wxRect resized = m_resizeStartRect;
     const wxSize minimumSize = GetMinSize();
 
@@ -308,7 +331,9 @@ void MainWindow::ApplyResize() {
         resized.height = std::max(minimumSize.y, resized.height + delta.y);
     }
 
-    SetSize(resized);
+    if (resized != GetRect()) {
+        SetSize(resized);
+    }
 }
 
 void MainWindow::SetResizeCursor(wxWindow* source, int edges) const {
@@ -334,7 +359,7 @@ void MainWindow::OnFrameMouseDown(wxMouseEvent& event) {
     auto* source = static_cast<wxWindow*>(event.GetEventObject());
     const int edges = GetResizeEdges(source, event.GetPosition());
     if (edges != ResizeNone) {
-        BeginResize(source, edges);
+        BeginResize(source, edges, event.GetPosition());
         return;
     }
     event.Skip();
@@ -355,7 +380,7 @@ void MainWindow::OnFrameMouseUp(wxMouseEvent& event) {
 void MainWindow::OnFrameMouseMove(wxMouseEvent& event) {
     auto* source = static_cast<wxWindow*>(event.GetEventObject());
     if (m_resizeEdges != ResizeNone && event.Dragging() && event.LeftIsDown()) {
-        ApplyResize();
+        ApplyResize(source->ClientToScreen(event.GetPosition()));
         return;
     }
     SetResizeCursor(source, GetResizeEdges(source, event.GetPosition()));
@@ -364,7 +389,7 @@ void MainWindow::OnFrameMouseMove(wxMouseEvent& event) {
 
 void MainWindow::OnHeaderMouseDown(wxMouseEvent& event) {
     auto* source = static_cast<wxWindow*>(event.GetEventObject());
-    const int controlIndex = GetWindowControlIndex(m_titleBar, source, event.GetPosition());
+    const int controlIndex = GetWindowControlIndex(m_windowControls, source, event.GetPosition());
     if (controlIndex != -1) {
         m_pressedWindowControl = controlIndex;
         m_isDragging = false;
@@ -376,7 +401,7 @@ void MainWindow::OnHeaderMouseDown(wxMouseEvent& event) {
 
     const int edges = GetResizeEdges(source, event.GetPosition());
     if (edges != ResizeNone) {
-        BeginResize(source, edges);
+        BeginResize(source, edges, event.GetPosition());
         return;
     }
 
@@ -394,7 +419,7 @@ void MainWindow::OnHeaderMouseUp(wxMouseEvent& event) {
     if (m_pressedWindowControl != -1) {
         const int pressedControl = m_pressedWindowControl;
         const int releasedControl =
-            GetWindowControlIndex(m_titleBar, source, event.GetPosition());
+            GetWindowControlIndex(m_windowControls, source, event.GetPosition());
         m_pressedWindowControl = -1;
         if (source->HasCapture()) {
             source->ReleaseMouse();
@@ -433,14 +458,14 @@ void MainWindow::OnHeaderMouseUp(wxMouseEvent& event) {
 
 void MainWindow::OnHeaderMouseMove(wxMouseEvent& event) {
     auto* source = static_cast<wxWindow*>(event.GetEventObject());
-    const int controlIndex = GetWindowControlIndex(m_titleBar, source, event.GetPosition());
+    const int controlIndex = GetWindowControlIndex(m_windowControls, source, event.GetPosition());
     if (controlIndex != m_hoveredWindowControl) {
         m_hoveredWindowControl = controlIndex;
-        m_titleBar->Refresh(false);
+        m_windowControls->Refresh(false);
     }
 
     if (m_resizeEdges != ResizeNone && event.Dragging() && event.LeftIsDown()) {
-        ApplyResize();
+        ApplyResize(source->ClientToScreen(event.GetPosition()));
         return;
     }
 
