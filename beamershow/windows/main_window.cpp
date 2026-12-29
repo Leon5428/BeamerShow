@@ -36,10 +36,16 @@ constexpr int kWindowControlIconHalfSize = 7;
 constexpr int kWindowControlIconPenWidth = 2;
 
 #if defined(__WXGTK3__) && defined(__linux__)
-constexpr long kFrameStyle = wxBORDER_NONE | wxCLIP_CHILDREN | wxRESIZE_BORDER;
+constexpr long kFrameStyle = wxBORDER_NONE | wxCLIP_CHILDREN | wxRESIZE_BORDER | wxMAXIMIZE_BOX;
 #else
 constexpr long kFrameStyle = wxBORDER_NONE | wxCLIP_CHILDREN;
 #endif
+
+wxSize GetOpeningSize(const wxSize& screen) {
+    constexpr double kGoldenRatioConjugate = 0.6180339887498948482;
+    return wxSize(static_cast<int>(std::lround(screen.x * kGoldenRatioConjugate)),
+                  static_cast<int>(std::lround(screen.y * kGoldenRatioConjugate)));
+}
 
 wxRect GetWindowControlRect(const wxSize& size, int index) {
     const int left = size.x * index / kWindowControlCount;
@@ -82,17 +88,11 @@ MainWindow::MainWindow()
     const wxColour dividerColour(226, 232, 240);
     const wxColour workspaceBackground(245, 247, 250);
 
-    constexpr double kGoldenRatioConjugate = 0.6180339887498948482;
     const wxDisplay display(this);
     if (display.IsOk()) {
         const wxRect screen = display.GetGeometry();
-        const wxSize initialSize(
-            static_cast<int>(std::lround(screen.width * kGoldenRatioConjugate)),
-            static_cast<int>(std::lround(screen.height * kGoldenRatioConjugate)));
-        const wxSize minimumSize = FromDIP(wxSize(800, 520));
-        SetMinSize(wxSize(std::min(minimumSize.x, initialSize.x),
-                          std::min(minimumSize.y, initialSize.y)));
-        SetSize(initialSize);
+        const wxSize initialSize = GetOpeningSize(screen.GetSize());
+        ApplyOpeningSize(initialSize);
         SetPosition(wxPoint(screen.x + (screen.width - initialSize.x) / 2,
                             screen.y + (screen.height - initialSize.y) / 2));
     } else {
@@ -257,6 +257,46 @@ MainWindow::MainWindow()
     };
     bindResizeEvents(rootPanel);
     bindResizeEvents(workspacePanel);
+
+#if defined(__WXGTK3__) && defined(__linux__)
+    // Before mapping, the window may have been assigned the default monitor.
+    // Recheck once, using the full guest monitor in GTK logical coordinates.
+    CallAfter([this] {
+        if (!IsShownOnScreen() || IsMaximized() || IsIconized()) {
+            return;
+        }
+        GdkWindow* window = gtk_widget_get_window(GTK_WIDGET(GetHandle()));
+        if (!window) {
+            return;
+        }
+        GdkMonitor* monitor = gdk_display_get_monitor_at_window(gdk_window_get_display(window), window);
+        if (monitor) {
+            GdkRectangle screen;
+            gdk_monitor_get_geometry(monitor, &screen);
+            if (screen.width > 0 && screen.height > 0) {
+                ApplyOpeningSize(GetOpeningSize(wxSize(screen.width, screen.height)));
+            }
+        }
+    });
+
+    // GTK applies maximize/restore asynchronously. Repaint the icon on state changes.
+    Bind(wxEVT_SIZE, [this, wasMaximized = IsMaximized()](wxSizeEvent& event) mutable {
+        const bool maximized = IsMaximized();
+        if (maximized != wasMaximized) {
+            wasMaximized = maximized;
+            m_windowControls->Refresh(false);
+        }
+        event.Skip();
+    });
+#endif
+}
+
+void MainWindow::ApplyOpeningSize(const wxSize& size) {
+    const wxSize minimum = FromDIP(wxSize(800, 520));
+    SetMinSize(wxSize(std::min(minimum.x, size.x), std::min(minimum.y, size.y)));
+    if (GetSize() != size) {
+        SetSize(size);
+    }
 }
 
 int MainWindow::GetResizeEdges(wxWindow* source, const wxPoint& localPosition) const {
@@ -285,6 +325,10 @@ int MainWindow::GetResizeEdges(wxWindow* source, const wxPoint& localPosition) c
 }
 
 void MainWindow::ToggleMaximize() {
+#if defined(__WXGTK3__) && defined(__linux__)
+    // Only the compositor knows the usable bounds and can restore the window position.
+    Maximize(!IsMaximized());
+#else
     if (m_isCustomMaximized) {
         m_isCustomMaximized = false;
         SetSize(m_restoreRect);
@@ -306,6 +350,7 @@ void MainWindow::ToggleMaximize() {
     m_isCustomMaximized = true;
     SetSize(workArea);
     m_windowControls->Refresh(false);
+#endif
 }
 
 void MainWindow::BeginResize(wxWindow* source, int edges, const wxPoint& localPosition) {
