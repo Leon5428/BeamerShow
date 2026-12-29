@@ -440,12 +440,21 @@ void MainWindow::OnHeaderMouseDown(wxMouseEvent& event) {
     }
 
     const wxPoint pointerPosition = source->ClientToScreen(event.GetPosition());
+#if defined(__WXGTK3__) && defined(__linux__)
+    // Wayland requires the compositor to start moving from the button press.
+    if (!IsMaximized() && !m_isCustomMaximized) {
+        gtk_window_begin_move_drag(GTK_WINDOW(GetHandle()), GDK_BUTTON_PRIMARY,
+                                   pointerPosition.x, pointerPosition.y,
+                                   gtk_get_current_event_time());
+    }
+#else
     m_dragOffset = pointerPosition - GetPosition();
     m_isDragging = true;
     if (!source->HasCapture()) {
         source->CaptureMouse();
     }
     event.Skip();
+#endif
 }
 
 void MainWindow::OnHeaderMouseUp(wxMouseEvent& event) {
