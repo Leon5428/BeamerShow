@@ -1,0 +1,62 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(BeamerShow VERSION 0.1.0 LANGUAGES CXX)
+
+if(WIN32)
+    enable_language(RC)
+endif()
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# The project uses static wxWidgets libraries on every supported platform.
+set(wxWidgets_USE_STATIC ON)
+set(wxWidgets_USE_UNICODE ON)
+find_package(wxWidgets CONFIG QUIET COMPONENTS core base)
+if(NOT wxWidgets_FOUND)
+    find_package(wxWidgets REQUIRED COMPONENTS core base)
+endif()
+
+set(BEAMERSHOW_SOURCES
+    beamershow/startup/app.cpp
+    beamershow/startup/main.cpp
+    beamershow/windows/main_window.cpp
+)
+
+if(APPLE)
+    add_executable(beamershow MACOSX_BUNDLE ${BEAMERSHOW_SOURCES})
+elseif(WIN32)
+    add_executable(beamershow WIN32
+        ${BEAMERSHOW_SOURCES}
+        beamershow/resources/beamershow.rc
+    )
+else()
+    add_executable(beamershow ${BEAMERSHOW_SOURCES})
+endif()
+
+target_include_directories(beamershow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(MSVC)
+    target_compile_options(beamershow PRIVATE /utf-8)
+endif()
+
+if(MINGW)
+    target_link_options(beamershow PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+if(TARGET wxWidgets::wxWidgets)
+    target_link_libraries(beamershow PRIVATE wxWidgets::wxWidgets)
+else()
+    include(UsewxWidgets)
+    target_link_libraries(beamershow PRIVATE ${wxWidgets_LIBRARIES})
+endif()
+
+set_target_properties(beamershow PROPERTIES OUTPUT_NAME "BeamerShow")
+
+if(APPLE)
+    set_target_properties(beamershow PROPERTIES
+        MACOSX_BUNDLE_GUI_IDENTIFIER "org.beamershow.app"
+        MACOSX_BUNDLE_BUNDLE_NAME "BeamerShow"
+    )
+endif()
