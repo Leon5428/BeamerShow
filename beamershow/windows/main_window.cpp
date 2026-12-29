@@ -16,6 +16,10 @@
 #include <wx/string.h>
 #include <wx/utils.h>
 
+#if defined(__WXGTK3__) && defined(__linux__)
+#include <gtk/gtk.h>
+#endif
+
 namespace beamershow {
 namespace {
 
@@ -30,6 +34,12 @@ constexpr int kWindowControlCount = 3;
 constexpr int kWindowControlWidth = 44;
 constexpr int kWindowControlIconHalfSize = 7;
 constexpr int kWindowControlIconPenWidth = 2;
+
+#if defined(__WXGTK3__) && defined(__linux__)
+constexpr long kFrameStyle = wxBORDER_NONE | wxCLIP_CHILDREN | wxRESIZE_BORDER;
+#else
+constexpr long kFrameStyle = wxBORDER_NONE | wxCLIP_CHILDREN;
+#endif
 
 wxRect GetWindowControlRect(const wxSize& size, int index) {
     const int left = size.x * index / kWindowControlCount;
@@ -60,7 +70,11 @@ MainWindow::MainWindow()
               "BeamerShow",
               wxDefaultPosition,
               wxDefaultSize,
-              wxBORDER_NONE | wxCLIP_CHILDREN) {
+              kFrameStyle) {
+#if defined(__WXGTK3__) && defined(__linux__)
+    // Let the compositor resize the window, but keep our own title bar and edges.
+    gtk_window_set_decorated(GTK_WINDOW(GetHandle()), FALSE);
+#endif
     const wxColour titleBarBackground(250, 251, 253);
     const wxColour brandTextColour(30, 41, 59);
     const wxColour navigationTextColour(51, 65, 85);
@@ -296,12 +310,32 @@ void MainWindow::ToggleMaximize() {
 
 void MainWindow::BeginResize(wxWindow* source, int edges, const wxPoint& localPosition) {
     m_isDragging = false;
+#if defined(__WXGTK3__) && defined(__linux__)
+    // Wayland cannot apply a client-requested origin change for top/left resizing.
+    // Start the native drag on the button press, before any wx mouse capture.
+    GdkWindowEdge edge;
+    switch (edges) {
+        case ResizeLeft:                 edge = GDK_WINDOW_EDGE_WEST; break;
+        case ResizeRight:                edge = GDK_WINDOW_EDGE_EAST; break;
+        case ResizeTop:                  edge = GDK_WINDOW_EDGE_NORTH; break;
+        case ResizeBottom:               edge = GDK_WINDOW_EDGE_SOUTH; break;
+        case ResizeTop | ResizeLeft:     edge = GDK_WINDOW_EDGE_NORTH_WEST; break;
+        case ResizeTop | ResizeRight:    edge = GDK_WINDOW_EDGE_NORTH_EAST; break;
+        case ResizeBottom | ResizeLeft:  edge = GDK_WINDOW_EDGE_SOUTH_WEST; break;
+        case ResizeBottom | ResizeRight: edge = GDK_WINDOW_EDGE_SOUTH_EAST; break;
+        default: return;
+    }
+    const wxPoint point = source->ClientToScreen(localPosition);
+    gtk_window_begin_resize_drag(GTK_WINDOW(GetHandle()), edge, GDK_BUTTON_PRIMARY,
+                                 point.x, point.y, gtk_get_current_event_time());
+#else
     m_resizeEdges = edges;
     m_resizeStartPointer = source->ClientToScreen(localPosition);
     m_resizeStartRect = GetRect();
     if (!source->HasCapture()) {
         source->CaptureMouse();
     }
+#endif
 }
 
 void MainWindow::ApplyResize(const wxPoint& screenPosition) {

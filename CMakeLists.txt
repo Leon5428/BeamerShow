@@ -52,6 +52,12 @@ else()
     target_link_libraries(beamershow PRIVATE ${wxWidgets_LIBRARIES})
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GTK3 REQUIRED IMPORTED_TARGET gtk+-3.0)
+    target_link_libraries(beamershow PRIVATE PkgConfig::GTK3)
+endif()
+
 set_target_properties(beamershow PROPERTIES OUTPUT_NAME "BeamerShow")
 
 if(APPLE)
