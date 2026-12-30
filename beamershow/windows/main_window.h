@@ -20,6 +20,7 @@ private:
         ResizeBottom = 8
     };
 
+    void ApplyOpeningSize(const wxSize& size);
     int GetResizeEdges(wxWindow* source, const wxPoint& localPosition) const;
     void ToggleMaximize();
     void BeginResize(wxWindow* source, int edges, const wxPoint& localPosition);
