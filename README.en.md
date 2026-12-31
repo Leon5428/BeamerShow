@@ -6,6 +6,12 @@
 
 BeamerShow is built with C++17 and wxWidgets and supports Windows, Linux, and macOS. It is designed for presenting slides created with LaTeX Beamer, aiming to provide a native, clear two-window presentation experience while staying lightweight and resource-friendly.
 
+## Project Origin
+
+The second time I taught an open-source course to first-year students, I was presenting a LaTeX Beamer PDF on the large screen in the lecture hall using Edge and viewing my Markdown notes in Typora on my own computer. Before class, I thought this setup would be fine. As I taught, however, I realized that advancing the slides and scrolling through my notes required switching back and forth between two windows, with my mouse moving between the two screens. The flow of the lecture was constantly interrupted, and that class did not go as well as I had hoped.
+
+After class, I tried several Beamer PDF presentation tools. They were all excellent, but I never found one that fully met my needs, so I decided to build my own: a lightweight tool that would be more convenient to use. That tool is BeamerShow.
+
 ## Design Goals
 
 BeamerShow separates presenting into two windows:
