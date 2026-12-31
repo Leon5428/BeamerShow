@@ -20,6 +20,10 @@
 #include <gtk/gtk.h>
 #endif
 
+#if defined(__APPLE__)
+#include "beamershow/platform/macos_window.h"
+#endif
+
 namespace beamershow {
 namespace {
 
@@ -234,6 +238,11 @@ MainWindow::MainWindow()
     frameSizer->Add(rootPanel, 1, wxEXPAND);
     SetSizer(frameSizer);
     Layout();
+
+#if defined(__APPLE__)
+    // wxOSX does not mark borderless frames as miniaturizable by default.
+    EnableNativeMinimize(this);
+#endif
 
     const auto bindDragEvents = [this](wxWindow* window) {
         window->Bind(wxEVT_LEFT_DOWN, &MainWindow::OnHeaderMouseDown, this);

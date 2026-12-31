@@ -25,6 +25,8 @@ set(BEAMERSHOW_SOURCES
 )
 
 if(APPLE)
+    enable_language(OBJCXX)
+    list(APPEND BEAMERSHOW_SOURCES beamershow/platform/macos_window.mm)
     add_executable(beamershow MACOSX_BUNDLE ${BEAMERSHOW_SOURCES})
 elseif(WIN32)
     add_executable(beamershow WIN32
