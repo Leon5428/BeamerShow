@@ -57,13 +57,19 @@ wxRect GetWindowControlRect(const wxSize& size, int index) {
     return wxRect(left, 0, right - left, size.y);
 }
 
-int GetWindowControlIndex(wxWindow* controls,
-                          wxWindow* source,
-                          const wxPoint& localPosition) {
-    if (source != controls) {
+}  // namespace
+
+int MainWindow::GetWindowControlIndex(wxWindow* source, const wxPoint& localPosition) const {
+    if (source != m_windowControls) {
         return -1;
     }
-    const wxSize size = controls->GetClientSize();
+#if defined(__WXOSX_COCOA__)
+    // Reserve only the resizable corner, not the entire top or right edge of the buttons.
+    if (GetResizeEdges(source, localPosition) == (ResizeTop | ResizeRight)) {
+        return -1;
+    }
+#endif
+    const wxSize size = m_windowControls->GetClientSize();
     for (int index = 0; index < kWindowControlCount; ++index) {
         if (GetWindowControlRect(size, index).Contains(localPosition)) {
             return index;
@@ -71,8 +77,6 @@ int GetWindowControlIndex(wxWindow* controls,
     }
     return -1;
 }
-
-}  // namespace
 
 MainWindow::MainWindow()
     : wxFrame(nullptr,
@@ -477,7 +481,7 @@ void MainWindow::OnFrameMouseMove(wxMouseEvent& event) {
 
 void MainWindow::OnHeaderMouseDown(wxMouseEvent& event) {
     auto* source = static_cast<wxWindow*>(event.GetEventObject());
-    const int controlIndex = GetWindowControlIndex(m_windowControls, source, event.GetPosition());
+    const int controlIndex = GetWindowControlIndex(source, event.GetPosition());
     if (controlIndex != -1) {
         m_pressedWindowControl = controlIndex;
         m_isDragging = false;
@@ -515,8 +519,7 @@ void MainWindow::OnHeaderMouseUp(wxMouseEvent& event) {
     auto* source = static_cast<wxWindow*>(event.GetEventObject());
     if (m_pressedWindowControl != -1) {
         const int pressedControl = m_pressedWindowControl;
-        const int releasedControl =
-            GetWindowControlIndex(m_windowControls, source, event.GetPosition());
+        const int releasedControl = GetWindowControlIndex(source, event.GetPosition());
         m_pressedWindowControl = -1;
         if (source->HasCapture()) {
             source->ReleaseMouse();
@@ -555,7 +558,7 @@ void MainWindow::OnHeaderMouseUp(wxMouseEvent& event) {
 
 void MainWindow::OnHeaderMouseMove(wxMouseEvent& event) {
     auto* source = static_cast<wxWindow*>(event.GetEventObject());
-    const int controlIndex = GetWindowControlIndex(m_windowControls, source, event.GetPosition());
+    const int controlIndex = GetWindowControlIndex(source, event.GetPosition());
     if (controlIndex != m_hoveredWindowControl) {
         m_hoveredWindowControl = controlIndex;
         m_windowControls->Refresh(false);
