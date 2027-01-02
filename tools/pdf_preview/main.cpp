@@ -4,6 +4,8 @@
 #include <wx/app.h>
 #include <wx/msgdlg.h>
 
+#include <utility>
+
 namespace {
 
 class PreviewApp final : public wxApp {
@@ -18,13 +20,23 @@ public:
         }
 
         wxString error;
-        const wxImage image = beamershow::RenderFirstPage(argv[1], wxSize(960, 720), error);
-        if (!image.IsOk()) {
+        auto renderer = beamershow::PdfRenderer::OpenFirstPage(argv[1], error);
+        wxBitmap page;
+        if (renderer) {
+            const wxImage image = renderer->Render(renderer->Fit({960, 720}), error);
+            if (image.IsOk()) {
+                page = wxBitmap(image);
+            }
+        }
+        if (!page.IsOk()) {
+            if (error.empty()) {
+                error = wxString::FromUTF8("无法创建预览位图。");
+            }
             wxMessageBox(error, "BeamerShow", wxOK | wxICON_ERROR);
             return false;
         }
 
-        auto* window = new beamershow::PresentationWindow(wxBitmap(image));
+        auto* window = new beamershow::PresentationWindow(std::move(renderer), page);
         window->Show();
         return true;
     }

@@ -100,7 +100,7 @@ cmake --build build --config Release --target BPreview
 .\build\BPreview.exe "D:\Slides\Example.pdf"
 ```
 
-For multi-configuration generators, use `build\Release\BPreview.exe`. You can also drop one PDF onto the executable. The tool renders only the first page, once, preserving its aspect ratio within 960×720 pixels. Resizing does not trigger a new render. Page navigation and password entry are not supported.
+For multi-configuration generators, use `build\Release\BPreview.exe`. You can also drop one PDF onto the executable. The tool shows only the first page, initially within 960×720 pixels. As you resize the window, the page stays centered and scales proportionally, with black margins filling any remaining space. Once resizing stops, PDFium renders the page at the new pixel dimensions. Page navigation and password entry are not supported.
 
 On first use, CMake downloads and verifies `pdfium-win-x64.tgz` (without V8) from [PDFium chromium/8244](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium/8244). For offline configuration, add `-DBEAMERSHOW_PDFIUM_ARCHIVE="D:/deps/pdfium-win-x64.tgz"` to use a local copy of the same archive. When distributing the preview, keep `pdfium.dll`, `PDFium-LICENSE.txt` and `licenses/` alongside it.
 

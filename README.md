@@ -100,7 +100,7 @@ cmake --build build --config Release --target BPreview
 .\build\BPreview.exe "D:\Slides\示例.pdf"
 ```
 
-多配置生成器请改用 `build\Release\BPreview.exe`。也可以把一个 PDF 拖到该可执行文件上。工具只渲染第一页一次，保持原比例，图像最大为 960×720 像素；调整窗口大小不会重新渲染，不支持翻页或输入密码。
+多配置生成器请改用 `build\Release\BPreview.exe`。也可以把一个 PDF 拖到该可执行文件上。工具只显示第一页，初始图像不超过 960×720 像素。调整窗口大小时，页面等比缩放并居中，空余区域显示为黑色。停止调整后，PDFium 按新的页面像素尺寸重新渲染。暂不支持翻页或输入密码。
 
 首次启用时，CMake 下载并校验 [PDFium chromium/8244](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium/8244) 的 `pdfium-win-x64.tgz`（不含 V8）。离线配置可追加 `-DBEAMERSHOW_PDFIUM_ARCHIVE="D:/deps/pdfium-win-x64.tgz"`，使用同一版本的本地压缩包。分发预览工具时请保留同目录下的 `pdfium.dll`、`PDFium-LICENSE.txt` 和 `licenses/`。
 

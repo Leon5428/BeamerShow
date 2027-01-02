@@ -2,9 +2,18 @@
 
 #include <wx/image.h>
 
+#include <memory>
+
 namespace beamershow {
 
-// Returns an invalid image and sets error if the first page cannot be read.
-wxImage RenderFirstPage(const wxString& path, const wxSize& bounds, wxString& error);
+// The window owns a renderer without linking its drawing code to PDFium.
+class PdfRenderer {
+public:
+    static std::unique_ptr<PdfRenderer> OpenFirstPage(const wxString& path, wxString& error);
+    virtual ~PdfRenderer() = default;
+
+    virtual wxSize Fit(const wxSize& bounds) const = 0;
+    virtual wxImage Render(const wxSize& size, wxString& error) const = 0;
+};
 
 }  // namespace beamershow

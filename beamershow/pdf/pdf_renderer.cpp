@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace beamershow {
 namespace {
@@ -30,9 +31,34 @@ wxString DocumentError(unsigned long code) {
     }
 }
 
+class PdfiumPage final : public PdfRenderer {
+public:
+    PdfiumPage(ScopedFPDFDocument document, ScopedFPDFPage page, double width, double height)
+        : m_document(std::move(document)), m_page(std::move(page)),
+          m_width(width), m_height(height) {}
+
+    wxSize Fit(const wxSize& bounds) const override {
+        if (bounds.x <= 0 || bounds.y <= 0) {
+            return {0, 0};
+        }
+        const double scale = std::min(bounds.x / m_width, bounds.y / m_height);
+        return {std::max(1, static_cast<int>(std::lround(m_width * scale))),
+                std::max(1, static_cast<int>(std::lround(m_height * scale)))};
+    }
+
+    wxImage Render(const wxSize& size, wxString& error) const override;
+
+private:
+    // Destruction order matters: close the page before its document.
+    ScopedFPDFDocument m_document;
+    ScopedFPDFPage m_page;
+    double m_width;
+    double m_height;
+};
+
 }  // namespace
 
-wxImage RenderFirstPage(const wxString& path, const wxSize& bounds, wxString& error) {
+std::unique_ptr<PdfRenderer> PdfRenderer::OpenFirstPage(const wxString& path, wxString& error) {
     static const PdfiumLibrary library;
     error.clear();
     ScopedFPDFDocument document(FPDF_LoadDocument(path.utf8_str(), nullptr));
@@ -49,15 +75,22 @@ wxImage RenderFirstPage(const wxString& path, const wxSize& bounds, wxString& er
 
     const double pageWidth = FPDF_GetPageWidthF(page.get());
     const double pageHeight = FPDF_GetPageHeightF(page.get());
-    if (!std::isfinite(pageWidth) || !std::isfinite(pageHeight) || pageWidth <= 0 ||
-        pageHeight <= 0 || bounds.x <= 0 || bounds.y <= 0) {
-        error = wxString::FromUTF8("页面或预览区域尺寸无效。");
+    if (!std::isfinite(pageWidth) || !std::isfinite(pageHeight) ||
+        pageWidth <= 0 || pageHeight <= 0) {
+        error = wxString::FromUTF8("PDF 页面尺寸无效。");
         return {};
     }
+    return std::make_unique<PdfiumPage>(std::move(document), std::move(page), pageWidth, pageHeight);
+}
 
-    const double scale = std::min(bounds.x / pageWidth, bounds.y / pageHeight);
-    const int width = std::max(1, static_cast<int>(std::lround(pageWidth * scale)));
-    const int height = std::max(1, static_cast<int>(std::lround(pageHeight * scale)));
+wxImage PdfiumPage::Render(const wxSize& size, wxString& error) const {
+    error.clear();
+    const int width = size.x;
+    const int height = size.y;
+    if (width <= 0 || height <= 0) {
+        error = wxString::FromUTF8("预览区域尺寸无效。");
+        return {};
+    }
     wxImage image(width, height, false);
     if (!image.IsOk()) {
         error = wxString::FromUTF8("无法分配预览图像。");
@@ -71,7 +104,7 @@ wxImage RenderFirstPage(const wxString& path, const wxSize& bounds, wxString& er
         error = wxString::FromUTF8("无法创建 PDF 渲染位图。");
         return {};
     }
-    FPDF_RenderPageBitmap(bitmap.get(), page.get(), 0, 0, width, height, 0,
+    FPDF_RenderPageBitmap(bitmap.get(), m_page.get(), 0, 0, width, height, 0,
                           FPDF_REVERSE_BYTE_ORDER | FPDF_ANNOT);
     return image;
 }
