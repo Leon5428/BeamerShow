@@ -35,9 +35,9 @@ The current version is 0.1.0 (in development). Both window shells are implemente
 | Window behavior and platform integration | Implemented | Window dragging and edge resizing are supported. Linux uses native GTK3 drag and resize; macOS enables native minimize |
 | Initial window size | Implemented | On first open, the window is centered and sized to the golden ratio (about 61.8%) of the current display's logical width and height. The minimum size is 800×520 (DIP) |
 | Feature modules | Directories only | The five module directories exist, but the navigation entries are not wired to interactions yet and the main workspace is currently blank |
-| Window B | Shell implemented | Uses a native title bar and window controls. There is no presentation command or PDF rendering yet |
+| Window B | Standalone first-page preview on Windows x64 | Uses native window controls. An optional development tool displays the first page with PDFium, independently of window A |
 
-As a result, launching the application currently shows only the shell of window A; opening files and presenting slides are not available yet.
+The main application still opens only window A. You cannot yet open files or start a presentation from A.
 
 ## Tech Stack
 
@@ -90,6 +90,20 @@ After building, launch the generated executable to open window A:
 
 With multi-configuration generators, the executable is placed in the corresponding configuration subdirectory (for example, `build/Release/`). Currently the application only shows the shell of window A.
 
+### Window B first-page preview (Windows x64 only, for development)
+
+The preview is off by default. The main application does not depend on PDFium. Enable the tool in a build directory already configured for wxWidgets:
+
+```powershell
+cmake -S . -B build -DBEAMERSHOW_BUILD_PDF_PREVIEW=ON
+cmake --build build --config Release --target BPreview
+.\build\BPreview.exe "D:\Slides\Example.pdf"
+```
+
+For multi-configuration generators, use `build\Release\BPreview.exe`. You can also drop one PDF onto the executable. The tool renders only the first page, once, preserving its aspect ratio within 960×720 pixels. Resizing does not trigger a new render. Page navigation and password entry are not supported.
+
+On first use, CMake downloads and verifies `pdfium-win-x64.tgz` (without V8) from [PDFium chromium/8244](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium/8244). For offline configuration, add `-DBEAMERSHOW_PDFIUM_ARCHIVE="D:/deps/pdfium-win-x64.tgz"` to use a local copy of the same archive. When distributing the preview, keep `pdfium.dll`, `PDFium-LICENSE.txt` and `licenses/` alongside it.
+
 ## Repository Layout
 
 ```text
@@ -97,6 +111,7 @@ BeamerShow/
 ├── beamershow/
 │   ├── startup/              Program entry point and app initialization
 │   ├── windows/              Main window A with its custom top bar and presentation window B
+│   ├── pdf/                  PDFium page rendering
 │   ├── features/             Feature modules (directories only for now)
 │   │   ├── file/             File
 │   │   ├── presentation/     Presentation
@@ -105,6 +120,7 @@ BeamerShow/
 │   │   └── help/             Help
 │   ├── platform/             Platform integration (native minimize on macOS)
 │   └── resources/            Windows resources (DPI awareness manifest, etc.)
+├── tools/pdf_preview/        Standalone first-page preview tool
 ├── CMakeLists.txt            Build configuration
 ├── README.md                 Chinese README
 ├── README.en.md              English README

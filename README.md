@@ -35,9 +35,9 @@ BeamerShow 将演讲过程拆分为两个窗口：
 | 窗口行为与平台适配 | 已实现 | 支持拖动窗口和边缘缩放；Linux 下使用 GTK3 原生拖动与缩放，macOS 下启用原生最小化 |
 | 初始窗口尺寸 | 已实现 | 首次打开时按当前显示器逻辑宽高的黄金分割比例（约 61.8%）确定窗口大小并居中；最小尺寸为 800×520（DIP） |
 | 功能模块 | 仅目录占位 | 已建立五个模块目录，导航入口尚未绑定交互，主工作区当前为空白 |
-| B 放映窗口 | 已实现外壳 | 使用系统标准标题栏和窗口控件，尚未接入放映入口和 PDF 渲染 |
+| B 放映窗口 | Windows x64 可独立预览首页 | 使用系统标准窗口控件；可选的开发工具通过 PDFium 显示第一页，尚未与 A 窗口联动 |
 
-因此，当前启动程序后只能看到 A 窗口外壳，暂不能打开文件或放映幻灯片。
+主程序启动后仍只显示 A 窗口，暂不能从 A 打开文件或开始放映。
 
 ## 技术栈
 
@@ -90,6 +90,20 @@ wxWidgets 与 MinGW 运行库采用静态链接；Windows 系统库仍由操作�
 
 使用多配置生成器时，可执行文件位于对应的配置子目录中（例如 `build/Release/`）。目前程序仅显示 A 窗口外壳。
 
+### B 窗口首页预览（仅 Windows x64，开发用）
+
+预览工具默认不构建，主程序不依赖 PDFium。在已配置好 wxWidgets 的构建目录中启用：
+
+```powershell
+cmake -S . -B build -DBEAMERSHOW_BUILD_PDF_PREVIEW=ON
+cmake --build build --config Release --target BPreview
+.\build\BPreview.exe "D:\Slides\示例.pdf"
+```
+
+多配置生成器请改用 `build\Release\BPreview.exe`。也可以把一个 PDF 拖到该可执行文件上。工具只渲染第一页一次，保持原比例，图像最大为 960×720 像素；调整窗口大小不会重新渲染，不支持翻页或输入密码。
+
+首次启用时，CMake 下载并校验 [PDFium chromium/8244](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium/8244) 的 `pdfium-win-x64.tgz`（不含 V8）。离线配置可追加 `-DBEAMERSHOW_PDFIUM_ARCHIVE="D:/deps/pdfium-win-x64.tgz"`，使用同一版本的本地压缩包。分发预览工具时请保留同目录下的 `pdfium.dll`、`PDFium-LICENSE.txt` 和 `licenses/`。
+
 ## 目录结构
 
 ```text
@@ -97,6 +111,7 @@ BeamerShow/
 ├── beamershow/
 │   ├── startup/              程序入口与应用初始化
 │   ├── windows/              A 主窗口及其自定义顶栏、B 放映窗口
+│   ├── pdf/                  PDFium 页面渲染
 │   ├── features/             功能模块（当前仅建立目录）
 │   │   ├── file/             文件
 │   │   ├── presentation/     演示
@@ -105,6 +120,7 @@ BeamerShow/
 │   │   └── help/             帮助
 │   ├── platform/             平台适配（macOS 原生最小化）
 │   └── resources/            Windows 资源文件（DPI 感知清单等）
+├── tools/pdf_preview/        独立首页预览工具
 ├── CMakeLists.txt            构建配置
 ├── README.md                 中文 README
 ├── README.en.md              英文 README

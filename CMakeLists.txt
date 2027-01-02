@@ -38,21 +38,29 @@ else()
     add_executable(beamershow ${BEAMERSHOW_SOURCES})
 endif()
 
-target_include_directories(beamershow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-
-if(MSVC)
-    target_compile_options(beamershow PRIVATE /utf-8)
-endif()
-
-if(MINGW)
-    target_link_options(beamershow PRIVATE -static -static-libgcc -static-libstdc++)
-endif()
-
-if(TARGET wxWidgets::wxWidgets)
-    target_link_libraries(beamershow PRIVATE wxWidgets::wxWidgets)
-else()
+if(NOT TARGET wxWidgets::wxWidgets)
     include(UsewxWidgets)
-    target_link_libraries(beamershow PRIVATE ${wxWidgets_LIBRARIES})
+endif()
+
+function(beamershow_configure_gui target)
+    target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR})
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /utf-8)
+    elseif(MINGW)
+        target_link_options(${target} PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
+    if(TARGET wxWidgets::wxWidgets)
+        target_link_libraries(${target} PRIVATE wxWidgets::wxWidgets)
+    else()
+        target_link_libraries(${target} PRIVATE ${wxWidgets_LIBRARIES})
+    endif()
+endfunction()
+
+beamershow_configure_gui(beamershow)
+
+option(BEAMERSHOW_BUILD_PDF_PREVIEW "Build the standalone first-page preview" OFF)
+if(BEAMERSHOW_BUILD_PDF_PREVIEW)
+    add_subdirectory(tools/pdf_preview)
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
