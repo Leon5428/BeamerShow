@@ -22,6 +22,7 @@ set(BEAMERSHOW_SOURCES
     beamershow/startup/app.cpp
     beamershow/startup/main.cpp
     beamershow/windows/main_window.cpp
+    beamershow/windows/presentation_window.cpp
 )
 
 if(APPLE)

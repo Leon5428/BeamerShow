@@ -27,7 +27,7 @@ Key characteristics:
 
 ## Current Status
 
-The current version is 0.1.0 (in development). The base shell of window A is implemented; the feature modules and window B are still to come.
+The current version is 0.1.0 (in development). Both window shells are implemented, but file selection and presentation are not yet connected.
 
 | Area | Status | Details |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ The current version is 0.1.0 (in development). The base shell of window A is imp
 | Window behavior and platform integration | Implemented | Window dragging and edge resizing are supported. Linux uses native GTK3 drag and resize; macOS enables native minimize |
 | Initial window size | Implemented | On first open, the window is centered and sized to the golden ratio (about 61.8%) of the current display's logical width and height. The minimum size is 800×520 (DIP) |
 | Feature modules | Directories only | The five module directories exist, but the navigation entries are not wired to interactions yet and the main workspace is currently blank |
-| Window B | Planned | To be implemented according to the A/B window design. The file selection and presentation flow are still being designed |
+| Window B | Shell implemented | Uses a native title bar and window controls. There is no presentation command or PDF rendering yet |
 
 As a result, launching the application currently shows only the shell of window A; opening files and presenting slides are not available yet.
 
@@ -96,7 +96,7 @@ With multi-configuration generators, the executable is placed in the correspondi
 BeamerShow/
 ├── beamershow/
 │   ├── startup/              Program entry point and app initialization
-│   ├── windows/              Window A (main window), custom top bar, and window controls
+│   ├── windows/              Main window A with its custom top bar and presentation window B
 │   ├── features/             Feature modules (directories only for now)
 │   │   ├── file/             File
 │   │   ├── presentation/     Presentation
@@ -115,7 +115,7 @@ BeamerShow/
 ## Roadmap
 
 - Implement the interfaces and interactions of the five feature modules in window A.
-- Implement the file selection flow and window B to support presenting LaTeX Beamer PDFs.
+- Implement file selection and presentation controls to show LaTeX Beamer PDFs in window B.
 - Continue refining window integration and usability on Windows, Linux, and macOS.
 
 ## License
